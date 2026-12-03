@@ -512,6 +512,92 @@
     toast("График сброшен");
   });
 
+  /* ---------- голосовые команды ---------- */
+  var micBtn = document.getElementById("micBtn");
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var recog = null, listening = false;
+
+  // Числа берём цифрами; основных словесных форм хватает для «сто двадцать».
+  function vNum(text) {
+    var m = text.match(/(\d{2,3})/);
+    if (m) return +m[1];
+    var words = { "сто двадцать": 120, "сто сорок": 140, "сто пятьдесят": 150,
+                  "сто": 100, "девяносто": 90, "восемьдесят": 80,
+                  "семьдесят": 70, "шестьдесят": 60, "пятьдесят": 50 };
+    for (var k in words) if (text.indexOf(k) >= 0) return words[k];
+    return null;
+  }
+
+  function voiceSay(txt) { toast("🎙 " + txt); }
+
+  function voiceCommand(raw) {
+    var s = String(raw || "").toLowerCase().replace(/ё/g, "е").trim();
+    if (!s) return;
+    var up = upcomingFeed();
+
+    if (/(покорм|кормил)/.test(s)) {
+      if (!up) { voiceSay("график пуст"); return; }
+      var ml = clampMl(vNum(s));
+      if (ml) up.feed.ml = ml;
+      up.feed.done = true;
+      save(); render();
+      voiceSay("отмечено " + up.feed.time + " · " + up.feed.ml + " мл");
+      return;
+    }
+    if (/(добав|запиши)/.test(s)) {
+      var ml2 = clampMl(vNum(s)) || 120;
+      state.feeds.push({ id: "v" + Date.now(), time: hm(nowMin()), ml: ml2,
+                         kind: "Смесь", side: "голосом", done: false });
+      save(); render();
+      voiceSay("добавлено " + hm(nowMin()) + " · " + ml2 + " мл");
+      return;
+    }
+    if (/(следующ|когда)/.test(s)) {
+      if (!up) { voiceSay("график пуст"); return; }
+      var left = toMin(up.feed.time) + (up.tomorrow ? 1440 : 0) - nowMin();
+      voiceSay(up.feed.time + " · через " + dur(left));
+      return;
+    }
+    if (/(темен|темн|ночн)/.test(s)) { applyTheme("dark"); voiceSay("темная тема"); return; }
+    if (/светл/.test(s)) { applyTheme("light"); voiceSay("светлая тема"); return; }
+    if (/(сними|отмени|убери)/.test(s)) {
+      var done = sorted().filter(function (f) { return f.done; });
+      if (!done.length) { voiceSay("нечего снимать"); return; }
+      var last = done[done.length - 1];
+      last.done = false; save(); render();
+      voiceSay("снята отметка " + last.time);
+      return;
+    }
+    if (/(график|расписан)/.test(s)) { planOpen(); voiceSay("открыт график"); return; }
+    voiceSay("не понял: " + s);
+  }
+
+  // Ручка для проверки из консоли и для будущей кнопки «повторить»
+  window.__voiceCommand = voiceCommand;
+
+  if (SR) {
+    micBtn.hidden = false;
+    recog = new SR();
+    recog.lang = "ru-RU";
+    recog.interimResults = false;
+    recog.maxAlternatives = 1;
+    recog.onstart = function () { listening = true; micBtn.classList.add("live"); };
+    recog.onend = function () { listening = false; micBtn.classList.remove("live"); };
+    recog.onerror = function (e) {
+      listening = false; micBtn.classList.remove("live");
+      var err = e && e.error;
+      voiceSay(err === "not-allowed" ? "нет доступа к микрофону"
+             : err === "no-speech" ? "не услышал"
+             : err === "network" ? "нет сети для распознавания"
+             : "ошибка распознавания");
+    };
+    recog.onresult = function (ev) { voiceCommand(ev.results[0][0].transcript); };
+    micBtn.addEventListener("click", function () {
+      if (listening) { try { recog.stop(); } catch (e) {} return; }
+      try { recog.start(); } catch (e) { toast("микрофон занят"); }
+    });
+  }
+
   /* ---------- theme ---------- */
   function applyTheme(t) {
     document.documentElement.setAttribute("data-theme", t);
