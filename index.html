@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content, maximum-scale=5">
+<title>Кормления</title>
+<meta name="description" content="Расписание кормлений малыша: дозы смеси, отметки, объём за день.">
+<meta name="theme-color" content="#F5EFE6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17140F" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Кормления">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="fonts.css">
+<style>
+  :root{
+    --bg:#F5EFE6; --surface:#FFFDF8; --surface-2:#F0E7DA;
+    --ink:#2A2320; --ink-soft:#544942; --muted:#8A7C6E;
+    --line:#E3D7C7; --line-strong:#D3C3AE;
+    --accent:#B0553A; --accent-soft:#F3DDD2;
+    --ok:#4E7A5E; --ok-soft:#E2EFE3; --now:#C1462F;
+    --shadow:0 1px 2px rgba(70,50,30,.05), 0 14px 28px -20px rgba(70,50,30,.4);
+    --r:18px;
+    --safe-b:env(safe-area-inset-bottom, 0px);
+    --safe-t:env(safe-area-inset-top, 0px);
+    --bar-h:calc(74px + var(--safe-b));
+  }
+  html[data-theme="dark"]{
+    --bg:#17140F; --surface:#211D18; --surface-2:#2A251F;
+    --ink:#F3EADF; --ink-soft:#DED2C4; --muted:#A29383;
+    --line:#352E27; --line-strong:#463C32;
+    --accent:#E2916A; --accent-soft:#3A2A22;
+    --ok:#8CB795; --ok-soft:#243027; --now:#F08A6A;
+    --shadow:0 1px 2px rgba(0,0,0,.35), 0 18px 34px -22px rgba(0,0,0,.8);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  html{
+    -webkit-text-size-adjust:100%;
+    color-scheme:light;
+    scrollbar-gutter:stable;
+  }
+  html[data-theme="dark"]{color-scheme:dark}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Manrope",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:16px; line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+    overscroll-behavior-y:contain;
+    touch-action:pan-y;
+  }
+  /* мягкий цветовой акцент сверху: fixed-слой вместо fixed-background — не перерисовывается при скролле */
+  body::before{
+    content:""; position:fixed; left:0; right:0; top:0; height:min(420px, 55vh);
+    z-index:-1; pointer-events:none;
+    background:radial-gradient(120% 100% at 50% 0%, color-mix(in oklab, var(--accent) 12%, transparent), transparent 72%);
+  }
+  button,a,[role="button"]{-webkit-user-select:none; user-select:none; touch-action:manipulation}
+  :focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+  /* ---------- app shell ---------- */
+  .app{
+    max-width:620px; margin:0 auto;
+    padding:calc(10px + var(--safe-t)) 14px calc(var(--bar-h) + 22px);
+  }
+  @media (min-width:520px){
+    .app{padding-left:22px; padding-right:22px}
+  }
+  @media (min-width:980px){
+    .app{max-width:1160px; padding:28px 26px 48px;}
+  }
+
+  /* ---------- top bar ---------- */
+  .appbar{display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:6px 2px 14px}
+  .eyebrow{font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--muted)}
+  h1{font-family:"Lora",Georgia,serif; font-weight:500; font-size:24px; line-height:1.1; margin:4px 0 0; letter-spacing:-.01em}
+  .iconbtn{
+    flex:none; width:46px; height:46px; display:grid; place-items:center;
+    border:1px solid var(--line-strong); background:var(--surface); border-radius:14px; cursor:pointer;
+  }
+  .iconbtn:active{transform:scale(.96)}
+
+  /* ---------- layout ---------- */
+  .grid{display:flex; flex-direction:column; gap:12px}
+  .next{order:1} .goal{order:2} .listwrap{order:3} .stats{order:4}
+  @media (min-width:980px){
+    .grid{
+      display:grid; grid-template-columns:minmax(0,1fr) 350px; gap:26px 26px;
+      grid-template-areas:"next goal" "list stats"; align-items:start;
+    }
+    .next{order:0; grid-area:next} .goal{order:0; grid-area:goal}
+    .listwrap{order:0; grid-area:list} .stats{order:0; grid-area:stats}
+  }
+
+  /* ---------- next feeding card ---------- */
+  .next{
+    background:var(--ink); color:#F7F0E4; border-radius:22px;
+    padding:16px 16px 14px; box-shadow:var(--shadow); position:relative; overflow:hidden;
+  }
+  html[data-theme="dark"] .next{background:var(--surface-2); color:var(--ink); border:1px solid var(--line)}
+  .nc-top{display:flex; align-items:center; justify-content:space-between; gap:10px}
+  .nc-label{font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:color-mix(in oklab,#F7F0E4 58%,transparent)}
+  html[data-theme="dark"] .nc-label{color:var(--muted)}
+  .nc-cd{
+    font-size:12px; font-weight:700; padding:5px 10px; border-radius:99px;
+    background:rgba(255,255,255,.13); color:#F7F0E4; font-variant-numeric:tabular-nums;
+  }
+  html[data-theme="dark"] .nc-cd{background:color-mix(in oklab,var(--surface) 70%, transparent); color:var(--ink-soft)}
+  .nc-main{display:flex; align-items:flex-end; justify-content:space-between; gap:14px; margin:12px 0 14px}
+  .nc-time{font-family:"Lora",Georgia,serif; font-size:44px; line-height:.95; letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+  .nc-side{text-align:right; padding-bottom:3px}
+  .nc-ml{font-family:"Lora",Georgia,serif; font-size:22px; line-height:1; font-variant-numeric:tabular-nums}
+  .nc-kind{display:block; font-size:12.5px; margin-top:5px; color:color-mix(in oklab,#F7F0E4 68%,transparent)}
+  html[data-theme="dark"] .nc-kind{color:var(--muted)}
+  .nc-btn{
+    width:100%; min-height:54px; border-radius:15px; border:0; cursor:pointer;
+    background:var(--accent); color:#fff; font-size:16px; font-weight:700;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .nc-btn:active{transform:scale(.985)}
+  .nc-btn[data-done="1"]{background:var(--ok)}
+  .nc-empty{font-family:"Lora",Georgia,serif; font-size:22px; line-height:1.35; padding:6px 0 4px}
+
+  /* ---------- goal card ---------- */
+  .goal{
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--r);
+    padding:15px 16px; box-shadow:var(--shadow);
+  }
+  .cardhead{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px}
+  .cardhead h2{margin:0; font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--muted)}
+  .goalrow{display:flex; align-items:center; gap:14px}
+  .ring{position:relative; flex:none; width:74px; height:74px}
+  .ring svg{display:block; transform:rotate(-90deg)}
+  .ring .num{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center}
+  .ring .num b{font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1}
+  .ring .num span{font-size:9px; letter-spacing:.07em; text-transform:uppercase; font-weight:700; color:var(--muted)}
+  .goaltxt b{display:block; font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.01em}
+  .goaltxt span{font-size:13px; color:var(--muted)}
+  .stepper{display:flex; align-items:center; gap:6px; margin-left:auto}
+  .stepper button{
+    width:44px; height:44px; border-radius:12px; border:1px solid var(--line-strong);
+    background:var(--surface); cursor:pointer; font-size:19px; line-height:1; color:var(--ink-soft);
+    display:grid; place-items:center;
+  }
+  .stepper button:active{background:var(--surface-2)}
+  .goalnote{margin:12px 0 0; font-size:12px; color:var(--muted)}
+
+  /* ---------- timeline ---------- */
+  .sec-head{display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:6px 2px 10px}
+  .sec-head h2{margin:0; font-family:"Lora",Georgia,serif; font-weight:500; font-size:19px}
+  .sec-head span{font-size:12.5px; color:var(--muted); font-variant-numeric:tabular-nums}
+
+  .group{margin-top:14px}
+  .grouplabel{display:flex; align-items:center; gap:9px; font-size:10.5px; font-weight:700; letter-spacing:.13em; text-transform:uppercase; color:var(--muted); margin:0 0 10px}
+  .grouplabel::after{content:""; flex:1; height:1px; background:var(--line)}
+
+  .rows{position:relative}
+  .rows::before{content:""; position:absolute; left:64px; top:10px; bottom:10px; width:1px; background:var(--line)}
+  @media (min-width:980px){ .rows::before{left:92px} }
+
+  .feed{display:grid; grid-template-columns:48px 20px minmax(0,1fr); gap:0 6px; align-items:start; padding-bottom:8px}
+  @media (min-width:980px){ .feed{grid-template-columns:72px 24px minmax(0,1fr); grid-gap:0 8px} }
+  .t{font-variant-numeric:tabular-nums; font-size:14.5px; font-weight:700; text-align:right; padding-top:16px; color:var(--ink-soft)}
+  .t small{display:block; font-size:10px; font-weight:600; color:var(--muted); margin-top:1px}
+  @media (min-width:980px){ .t{font-size:15px; padding-top:15px} }
+  .dot{display:flex; justify-content:center; padding-top:20px}
+  .dot i{width:10px; height:10px; border-radius:50%; background:var(--surface); border:1.5px solid var(--line-strong); display:block; position:relative; z-index:1; transition:.18s}
+  .feed[data-done="1"] .dot i{background:var(--ok); border-color:var(--ok)}
+  .feed[data-night="1"] .dot i{border-style:dashed}
+  .feed[data-done="1"] .t{color:var(--muted)}
+
+  .card{
+    background:var(--surface); border:1px solid var(--line); border-radius:15px;
+    padding:10px 10px 10px 12px; box-shadow:var(--shadow);
+    display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:2px 10px;
+  }
+  @media (min-width:980px){ .card{padding:12px 12px 12px 14px} }
+  .feed[data-done="1"] .card{background:color-mix(in oklab,var(--ok-soft) 36%,var(--surface)); border-color:color-mix(in oklab,var(--ok) 26%,var(--line))}
+
+  .vol{
+    flex:none; border:0; background:transparent; cursor:text; padding:0 6px; margin-left:-6px;
+    display:inline-flex; align-items:center; min-height:44px; border-radius:9px;
+    font-family:"Lora",Georgia,serif; font-size:23px; font-weight:500; line-height:1; letter-spacing:-.01em;
+    font-variant-numeric:tabular-nums; transition:background .15s,color .15s;
+  }
+  .vol:hover, .vol:active{color:var(--accent); background:var(--accent-soft)}
+  .vol em{font-style:normal; font-family:"Manrope",sans-serif; font-size:12px; font-weight:600; color:var(--muted); margin-left:2px}
+  .vol-edit{display:inline-flex; align-items:center; gap:6px; flex:none; grid-column:1 / -1; width:100%}
+  .vol-edit input{
+    width:96px; min-height:46px; padding:6px 10px; font-size:19px; font-family:"Lora",Georgia,serif;
+    font-weight:500; font-variant-numeric:tabular-nums; background:var(--bg);
+  }
+  .vol-edit button{
+    min-height:46px; min-width:52px; padding:0 14px; border-radius:11px; cursor:pointer;
+    border:1px solid var(--ok); background:var(--ok); color:#fff; font-size:13px; font-weight:700;
+  }
+  html[data-theme="dark"] .vol-edit button{color:#12211a}
+  .vol-edit button.ghost{background:transparent; border-color:var(--line-strong); color:var(--ink-soft); font-weight:600}
+
+  .meta{display:flex; flex-direction:column; gap:1px; min-width:0; grid-column:2}
+  .kind{font-size:13.5px; font-weight:600; line-height:1.25}
+  .note{font-size:11.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-variant-numeric:tabular-nums}
+  .gapnote{font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap}
+
+  .mark{
+    grid-column:3; margin-left:auto; flex:none; min-height:46px; min-width:46px; padding:0 12px;
+    border:1px solid var(--line-strong); background:transparent; color:var(--ink-soft);
+    border-radius:13px; cursor:pointer; font-size:13px; font-weight:700;
+    display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap;
+  }
+  .mark:active{background:var(--surface-2)}
+  .feed[data-done="1"] .mark{background:var(--ok); border-color:var(--ok); color:#fff}
+  html[data-theme="dark"] .feed[data-done="1"] .mark{color:#12211a}
+
+  .nowline{position:relative; display:grid; grid-template-columns:48px 20px minmax(0,1fr); gap:0 6px; height:24px; margin:0 0 4px}
+  @media (min-width:980px){ .nowline{grid-template-columns:72px 24px minmax(0,1fr)} }
+  .nowline .lbl{grid-column:3; display:flex; align-items:center; gap:7px; font-size:10.5px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--now)}
+  .nowline .lbl::before{content:""; width:6px; height:6px; border-radius:50%; background:var(--now); flex:none}
+  .nowline .bar{grid-column:1 / 3; position:relative}
+  .nowline .bar .rule{position:absolute; left:0; right:0; top:11px; height:1px; background:linear-gradient(90deg,var(--now),color-mix(in oklab,var(--now) 25%,transparent))}
+
+  /* ---------- stats ---------- */
+  .stats{background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:15px 16px; box-shadow:var(--shadow)}
+  .statgrid{display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:12px; overflow:hidden}
+  .stat{background:var(--surface); padding:11px 12px}
+  .stat b{display:block; font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.01em}
+  .stat span{font-size:11.5px; color:var(--muted)}
+  .track{position:relative; height:40px; margin-top:14px}
+  .track .rail{position:absolute; left:0; right:0; top:18px; height:2px; background:var(--line); border-radius:2px}
+  .track .tick{position:absolute; top:14px; width:1px; height:10px; background:var(--line-strong)}
+  .track .pt{position:absolute; top:13px; width:9px; height:9px; border-radius:50%; background:var(--surface); border:2px solid var(--accent); transform:translateX(-50%)}
+  .track .pt.on{background:var(--ok); border-color:var(--ok)}
+  .track .lab{position:absolute; top:27px; font-size:10px; color:var(--muted); transform:translateX(-50%); font-variant-numeric:tabular-nums}
+  .hint{font-size:12px; color:var(--muted); margin:10px 0 0}
+
+  /* ---------- bottom bar ---------- */
+  .bottombar{
+    position:fixed; left:0; right:0; bottom:0; z-index:40;
+    padding:10px 14px calc(10px + var(--safe-b));
+    background:color-mix(in oklab, var(--bg) 88%, transparent);
+    backdrop-filter:blur(14px) saturate(1.1);
+    border-top:1px solid var(--line);
+  }
+  @media (min-width:980px){ .bottombar{display:none} }
+  .bottombar .primary{
+    width:100%; max-width:620px; margin:0 auto; min-height:54px;
+    display:flex; align-items:center; justify-content:center; gap:9px;
+    border:0; border-radius:16px; background:var(--accent); color:#fff;
+    font-size:16px; font-weight:700; cursor:pointer;
+  }
+  .bottombar .primary:active{transform:scale(.985)}
+
+  /* ---------- sheet ---------- */
+  .scrim{position:fixed; inset:0; background:rgba(30,22,16,.45); z-index:50; opacity:0; pointer-events:none; transition:opacity .2s}
+  .scrim.open{opacity:1; pointer-events:auto}
+  .sheet{
+    position:fixed; left:0; right:0; bottom:0; z-index:60;
+    background:var(--surface); border-radius:22px 22px 0 0;
+    padding:8px 16px calc(18px + var(--safe-b));
+    transform:translateY(102%); transition:transform .26s cubic-bezier(.22,.68,.3,1);
+    box-shadow:0 -12px 40px -20px rgba(0,0,0,.5);
+    max-height:92dvh; overflow-y:auto; overscroll-behavior:contain;
+  }
+  @media (min-width:700px){
+    .sheet{left:50%; right:auto; bottom:auto; top:50%; width:440px; transform:translate(-50%,-46%) scale(.98); border-radius:20px; opacity:0; pointer-events:none; transition:opacity .2s, transform .24s}
+    .sheet.open{transform:translate(-50%,-50%) scale(1); opacity:1; pointer-events:auto}
+  }
+  .sheet.open{transform:translateY(0)}
+  .grab{width:38px; height:4px; border-radius:99px; background:var(--line-strong); margin:2px auto 12px}
+  @media (min-width:700px){ .grab{display:none} }
+  .sheet h2{font-family:"Lora",Georgia,serif; font-weight:500; font-size:20px; margin:0 0 14px}
+  .fields{display:grid; grid-template-columns:1fr 1fr; gap:11px}
+  .fields .full{grid-column:1 / -1}
+  label.f{display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:700; color:var(--muted)}
+  input,select{
+    font:inherit; font-size:16px; color:var(--ink); background:var(--bg);
+    border:1px solid var(--line-strong); border-radius:12px; padding:11px 12px; min-height:50px; width:100%;
+  }
+  input[type=time],input[type=number]{font-variant-numeric:tabular-nums}
+  .sheetfoot{display:flex; gap:9px; margin-top:14px}
+  .sheetfoot button{flex:1; min-height:52px; border-radius:14px; cursor:pointer; font-size:15.5px; font-weight:700}
+  .sheetfoot .primary{background:var(--accent); border:1px solid var(--accent); color:#fff}
+  .sheetfoot .ghost{background:transparent; border:1px solid var(--line-strong); color:var(--ink-soft); font-weight:600}
+  .rows2{display:flex; flex-direction:column; gap:2px; margin-top:6px}
+  .opt{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    min-height:54px; padding:10px 2px; background:none; border:0; width:100%; text-align:left; cursor:pointer;
+    border-bottom:1px solid var(--line);
+  }
+  .opt:last-child{border-bottom:0}
+  .opt span{font-size:14.5px; font-weight:600}
+  .opt small{display:block; font-size:12px; color:var(--muted); font-weight:500}
+
+  /* ---------- misc ---------- */
+  .toast{
+    position:fixed; left:50%; bottom:calc(var(--bar-h) + 14px); transform:translate(-50%,10px);
+    background:var(--ink); color:#F7F0E4; padding:11px 16px; border-radius:12px; font-size:13.5px; font-weight:600;
+    z-index:80; opacity:0; pointer-events:none; transition:.22s; max-width:92vw; text-align:center;
+  }
+  .toast.show{opacity:1; transform:translate(-50%,0)}
+  html[data-theme="dark"] .toast{background:var(--surface-2); color:var(--ink); border:1px solid var(--line)}
+  .updatebar{
+    display:none; align-items:center; justify-content:space-between; gap:10px;
+    background:var(--accent-soft); border:1px solid color-mix(in oklab,var(--accent) 30%, var(--line));
+    border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:13px;
+  }
+  .updatebar.show{display:flex}
+  .updatebar button{border:0; background:var(--accent); color:#fff; border-radius:9px; padding:8px 12px; font-size:12.5px; font-weight:700; cursor:pointer}
+  .empty{padding:22px; border:1px dashed var(--line-strong); border-radius:var(--r); color:var(--muted); font-size:14px; text-align:center}
+  .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0)}
+
+  @media (prefers-reduced-motion:reduce){*{transition:none!important; animation:none!important}}
+  /* компактный режим для маленьких экранов и ландшафта */
+  @media (max-height:560px) and (orientation:landscape){
+    :root{--bar-h:calc(62px + var(--safe-b))}
+    .nc-time{font-size:34px}
+    .nc-main{margin:8px 0 10px}
+    .nc-btn{min-height:48px}
+    .bottombar{padding:6px 14px calc(6px + var(--safe-b))}
+    .bottombar .primary{min-height:48px}
+  }
+  @media (max-width:359px){
+    .app{padding-left:10px; padding-right:10px}
+    .vol{font-size:20px}
+    .mark{padding:0 10px; font-size:12.5px}
+    .nc-time{font-size:38px}
+  }
+  @media print{
+    .bottombar,.sheet,.scrim,.toast,.mark,.vol-edit{display:none!important}
+    body{background:#fff} .app{padding:0; max-width:none}
+    .card,.stats,.goal{box-shadow:none} .grid{display:block}
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="appbar">
+    <div>
+      <div class="eyebrow"><span id="dateLabel">—</span></div>
+      <h1>Кормления</h1>
+    </div>
+    <button class="iconbtn" id="themeBtn" type="button" aria-label="Сменить тему">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </header>
+
+  <div class="updatebar" id="updateBar">
+    <span>Доступна новая версия</span>
+    <button type="button" id="updateBtn">Обновить</button>
+  </div>
+
+  <div class="grid">
+
+    <section class="next" id="nextCard" aria-live="polite">
+      <div class="nc-top">
+        <span class="nc-label">Следующее кормление</span>
+        <span class="nc-cd" id="ncCd">—</span>
+      </div>
+      <div class="nc-main">
+        <div class="nc-time" id="ncTime">—</div>
+        <div class="nc-side">
+          <div class="nc-ml" id="ncMl">—</div>
+          <span class="nc-kind" id="ncKind"></span>
+        </div>
+      </div>
+      <button class="nc-btn" id="ncMark" type="button" data-done="0">Покормил</button>
+    </section>
+
+    <section class="goal">
+      <div class="cardhead">
+        <h2>Объём за день</h2>
+        <span class="nc-kind" style="color:var(--muted)" id="planLine">—</span>
+      </div>
+      <div class="goalrow">
+        <div class="ring">
+          <svg width="74" height="74" viewBox="0 0 74 74" aria-hidden="true">
+            <circle cx="37" cy="37" r="31" fill="none" stroke="var(--line)" stroke-width="6"/>
+            <circle id="ringArc" cx="37" cy="37" r="31" fill="none" stroke="var(--ok)" stroke-width="6"
+                    stroke-linecap="round" stroke-dasharray="194.8" stroke-dashoffset="194.8"
+                    style="transition:stroke-dashoffset .5s ease"/>
+          </svg>
+          <div class="num"><b id="ringPct">0%</b><span>цели</span></div>
+        </div>
+        <div class="goaltxt">
+          <b id="ringMl">0 мл</b>
+          <span id="ringLeft">—</span>
+        </div>
+        <div class="stepper">
+          <button type="button" id="goalMinus" aria-label="Уменьшить цель">−</button>
+          <button type="button" id="goalPlus" aria-label="Увеличить цель">+</button>
+        </div>
+      </div>
+      <p class="goalnote">Цель: <b id="goalVal">840</b> мл в сутки · шаг 30 мл</p>
+    </section>
+
+    <div class="listwrap">
+      <div class="sec-head"><h2>График</h2><span id="summaryLine">—</span></div>
+      <div id="timeline"></div>
+    </div>
+
+    <section class="stats">
+      <div class="cardhead"><h2>Сводка</h2><span style="font-size:11.5px;color:var(--muted)">по плану и факту</span></div>
+      <div class="statgrid">
+        <div class="stat"><b id="statFeeds">0/0</b><span>кормлений</span></div>
+        <div class="stat"><b id="statMl">0</b><span>мл выпито</span></div>
+        <div class="stat"><b id="statNight">0</b><span>ночных</span></div>
+        <div class="stat"><b id="statGap">—</b><span>ср. интервал</span></div>
+      </div>
+      <div class="track" id="track" aria-hidden="true"></div>
+      <p class="hint">Ритм суток · 00:00 — 24:00</p>
+      <p class="hint">Нажмите на объём в карточке, чтобы поправить дозу: «OK» — это кормление, «всем» — все сразу.</p>
+    </section>
+  </div>
+</div>
+
+<div class="bottombar">
+  <button class="primary" id="addToggle" type="button">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    Добавить кормление
+  </button>
+</div>
+
+<div class="scrim" id="scrim"></div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="grab"></div>
+  <h2 id="sheetTitle">Новое кормление</h2>
+  <form id="addForm" autocomplete="off">
+    <div class="fields">
+      <label class="f">Время
+        <input type="time" id="fTime" value="12:00" required>
+      </label>
+      <label class="f">Объём, мл
+        <input type="number" id="fMl" value="120" min="10" max="400" step="10" inputmode="numeric" required>
+      </label>
+      <label class="f">Тип
+        <select id="fKind">
+          <option>Смесь</option>
+          <option>Грудное</option>
+          <option>Сцеженное</option>
+          <option>Прикорм</option>
+        </select>
+      </label>
+      <label class="f">Деталь
+        <input type="text" id="fSide" placeholder="левая · 12 мин" maxlength="28">
+      </label>
+    </div>
+    <div class="sheetfoot">
+      <button class="primary" type="submit">Добавить</button>
+      <button class="ghost" type="button" id="cancelAdd">Отмена</button>
+    </div>
+  </form>
+  <div class="rows2">
+    <button class="opt" type="button" id="optReset"><span>Сбросить день<small>Вернуть базовый график 120 мл</small></span> ↺</button>
+    <button class="opt" type="button" id="optInstall" hidden><span>Установить на телефон<small>Работает без интернета</small></span> ⤓</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
