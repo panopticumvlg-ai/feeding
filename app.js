@@ -5,15 +5,17 @@
   var THEME = "feed-plan-theme";
 
   var DEFAULT = {
-    goal: 840,
+    goal: 960,
+    // Реальный режим: ночное в 02:00, дальше каждые 3 часа с 05:30.
     feeds: [
-      { id: "f1", time: "06:30", ml: 120, kind: "Смесь", side: "после сна", done: true },
-      { id: "f2", time: "09:30", ml: 120, kind: "Смесь", side: "", done: true },
-      { id: "f3", time: "13:00", ml: 120, kind: "Смесь", side: "", done: false },
-      { id: "f4", time: "16:30", ml: 120, kind: "Смесь", side: "", done: false },
-      { id: "f5", time: "19:30", ml: 120, kind: "Смесь", side: "перед сном", done: false },
-      { id: "f6", time: "23:30", ml: 120, kind: "Смесь", side: "", done: false },
-      { id: "f7", time: "03:00", ml: 120, kind: "Смесь", side: "ночное", done: false }
+      { id: "f1", time: "02:00", ml: 120, kind: "Смесь", side: "ночное", done: false },
+      { id: "f2", time: "05:30", ml: 120, kind: "Смесь", side: "", done: false },
+      { id: "f3", time: "08:30", ml: 120, kind: "Смесь", side: "", done: false },
+      { id: "f4", time: "11:30", ml: 120, kind: "Смесь", side: "", done: false },
+      { id: "f5", time: "14:30", ml: 120, kind: "Смесь", side: "", done: false },
+      { id: "f6", time: "17:30", ml: 120, kind: "Смесь", side: "", done: false },
+      { id: "f7", time: "20:30", ml: 120, kind: "Смесь", side: "", done: false },
+      { id: "f8", time: "23:30", ml: 120, kind: "Смесь", side: "", done: false }
     ]
   };
 
@@ -67,6 +69,18 @@
   function dayKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 
   var state = load();
+
+  // Старый встроенный график не совпадал с реальным режимом — один раз
+  // подставляем новый, сохраняя отметки тех кормлений, что совпали по времени.
+  if (!state.plan2) {
+    var keep = {};
+    state.feeds.forEach(function (f) { if (f.done) keep[f.time] = true; });
+    state.feeds = clone(DEFAULT.feeds);
+    state.feeds.forEach(function (f) { if (keep[f.time]) f.done = true; });
+    state.plan2 = true;
+    save();
+  }
+
   var editingId = null;
   var lastNextId = null;
 
@@ -365,7 +379,7 @@
     }
   });
   addBtn.addEventListener("click", function () { openSheet(true); });
-  scrim.addEventListener("click", function () { openSheet(false); });
+  scrim.addEventListener("click", function () { openSheet(false); planClose(); });
   document.getElementById("cancelAdd").addEventListener("click", function () { openSheet(false); });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && sheet.classList.contains("open")) openSheet(false);
@@ -389,6 +403,106 @@
     document.getElementById("fMl").value = 120;
     document.getElementById("fSide").value = "";
     toast("Добавлено: " + time + " · " + ml + " мл");
+  });
+
+
+  /* ---------- редактор графика ---------- */
+  var sheetPlan = document.getElementById("sheetPlan");
+  var planListEl = document.getElementById("planList");
+  var planRows = [];
+
+  function planOpen() {
+    planRows = sorted().map(function (f) {
+      return { time: f.time, ml: +f.ml || 120, done: !!f.done };
+    });
+    document.getElementById("planStep").value = 180;
+    document.getElementById("planMl").value = planRows.length ? planRows[0].ml : 120;
+    planRender();
+    sheetPlan.classList.add("open");
+    scrim.classList.add("open");
+    document.body.style.overflow = "hidden";
+  }
+
+  function planClose() {
+    sheetPlan.classList.remove("open");
+    scrim.classList.remove("open");
+    document.body.style.overflow = "";
+  }
+
+  function planRender() {
+    planListEl.innerHTML = planRows.length
+      ? planRows.map(function (r, i) {
+          return '<div class="planrow" data-i="' + i + '">' +
+            '<input type="time" value="' + r.time + '" aria-label="Время кормления">' +
+            '<input type="number" min="10" max="400" step="10" inputmode="numeric" value="' + r.ml +
+            '" aria-label="Объём в мл">' +
+            '<button class="del" type="button" data-del="' + i + '" aria-label="Удалить время">×</button>' +
+            "</div>";
+        }).join("")
+      : '<p class="planhint">Пока пусто — нажми «Добавить время».</p>';
+  }
+
+  planListEl.addEventListener("input", function (e) {
+    var row = e.target.closest(".planrow");
+    if (!row) return;
+    var i = +row.getAttribute("data-i");
+    var inputs = row.querySelectorAll("input");
+    if (inputs[0].value) planRows[i].time = inputs[0].value;
+    var ml = clampMl(parseInt(inputs[1].value, 10));
+    if (ml !== null) planRows[i].ml = ml;
+  });
+
+  planListEl.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-del]");
+    if (!b) return;
+    planRows.splice(+b.getAttribute("data-del"), 1);
+    planRender();
+  });
+
+  document.getElementById("planAdd").addEventListener("click", function () {
+    var ml = clampMl(parseInt(document.getElementById("planMl").value, 10)) || 120;
+    planRows.push({ time: hm(nowMin()), ml: ml, done: false });
+    planRender();
+  });
+
+  // Сетка от первого времени: шаг в минутах, пока сутки не замкнутся.
+  document.getElementById("planFill").addEventListener("click", function () {
+    var step = Math.max(30, Math.min(720, parseInt(document.getElementById("planStep").value, 10) || 180));
+    var ml = clampMl(parseInt(document.getElementById("planMl").value, 10)) || 120;
+    var start = planRows.length ? toMin(planRows[0].time) : nowMin();
+    var out = [];
+    for (var t2 = 0; t2 < 1440; t2 += step) {
+      out.push({ time: hm(start + t2), ml: ml, done: false });
+      if (out.length >= 24) break;
+    }
+    planRows = out;
+    planRender();
+    toast("Сетка: " + out.length + " кормлений по " + step + " мин");
+  });
+
+  document.getElementById("planSave").addEventListener("click", function () {
+    if (!planRows.length) { toast("Нужно хотя бы одно время"); return; }
+    var prev = {};
+    state.feeds.forEach(function (f) { prev[f.time] = f; });
+    state.feeds = planRows.map(function (r, i) {
+      var old = prev[r.time];
+      return {
+        id: old ? old.id : "u" + Date.now() + i,
+        time: r.time,
+        ml: clampMl(r.ml) || 120,
+        kind: old ? old.kind : "Смесь",
+        side: old ? old.side : "",
+        done: old ? old.done : false
+      };
+    });
+    save(); render(); planClose();
+    toast("График сохранён · " + state.feeds.length + " кормлений");
+  });
+
+  document.getElementById("planCancel").addEventListener("click", planClose);
+  document.getElementById("optSchedule").addEventListener("click", function () {
+    openSheet(false);
+    planOpen();
   });
 
   document.getElementById("optReset").addEventListener("click", function () {
