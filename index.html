@@ -329,6 +329,14 @@
     .mark{padding:0 10px; font-size:12.5px}
     .nc-time{font-size:38px}
   }
+  /* --- редактор графика --- */
+  .planhint{font-size:12.5px; color:var(--muted); margin:0 0 10px; line-height:1.5}
+  .planlist{max-height:40vh; overflow:auto; margin:6px 0 12px; padding-right:2px}
+  .planrow{display:grid; grid-template-columns:1fr 88px 40px; gap:8px; align-items:center; margin-bottom:8px}
+  .planrow .del{width:40px; height:44px; border-radius:12px; border:1px solid var(--line);
+    background:var(--surface); color:var(--muted); font-size:19px; line-height:1; cursor:pointer}
+  .planfill{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px}
+  .planfill button{min-height:46px; border-radius:14px; font-size:14px; font-weight:700; cursor:pointer}
   @media print{
     .bottombar,.sheet,.scrim,.toast,.mark,.vol-edit{display:none!important}
     body{background:#fff} .app{padding:0; max-width:none}
@@ -456,8 +464,32 @@
     </div>
   </form>
   <div class="rows2">
+    <button class="opt" type="button" id="optSchedule"><span>Настроить график<small>Время, доза и интервал</small></span> ⚙</button>
     <button class="opt" type="button" id="optReset"><span>Сбросить день<small>Вернуть базовый график 120 мл</small></span> ↺</button>
     <button class="opt" type="button" id="optInstall" hidden><span>Установить на телефон<small>Работает без интернета</small></span> ⤓</button>
+  </div>
+</div>
+
+<div class="sheet" id="sheetPlan" role="dialog" aria-modal="true" aria-labelledby="planTitle">
+  <div class="grab"></div>
+  <h2 id="planTitle">График кормлений</h2>
+  <p class="planhint">Поправь время или объём, убери лишнее, добавь своё. «Разложить» строит сетку от первого времени с шагом в интервал.</p>
+  <div class="planlist" id="planList"></div>
+  <div class="planfill">
+    <label class="f">Интервал, мин
+      <input type="number" id="planStep" value="180" min="30" max="720" step="15" inputmode="numeric">
+    </label>
+    <label class="f">Доза, мл
+      <input type="number" id="planMl" value="120" min="10" max="400" step="10" inputmode="numeric">
+    </label>
+  </div>
+  <div class="planfill">
+    <button class="ghost" type="button" id="planFill">Разложить по интервалу</button>
+    <button class="ghost" type="button" id="planAdd">+ Добавить время</button>
+  </div>
+  <div class="sheetfoot">
+    <button class="primary" type="button" id="planSave">Сохранить</button>
+    <button class="ghost" type="button" id="planCancel">Отмена</button>
   </div>
 </div>
 
