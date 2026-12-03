@@ -1,5 +1,5 @@
 /* Service worker: офлайн-оболочка приложения */
-const VERSION = "v1.2.0";   // редактор графика: новый кэш после обновления
+const VERSION = "v1.3.0";   // голосовые команды
 const CACHE = "feeding-" + VERSION;
 
 const SHELL = [
